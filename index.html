@@ -1,0 +1,640 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ניתוח נתוני משרות מקבוצות וואטסאפ</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root {
+            --primary: #2c3e50;
+            --accent: #3498db;
+            --biomed-color: #e91e63;
+            --advanced-color: #8e44ad;
+            --bg: #f4f7f6;
+            --card-bg: #ffffff;
+            --text: #333;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            margin: 0;
+            padding: 20px;
+        }
+
+        .container { max-width: 1200px; margin: 0 auto; }
+        header { text-align: center; margin-bottom: 30px; }
+        h1 { color: var(--primary); margin-bottom: 5px; }
+        
+        .action-bar { display: flex; justify-content: center; gap: 20px; margin-bottom: 30px; }
+        .btn { background-color: var(--accent); color: white; padding: 12px 24px; border-radius: 5px; cursor: pointer; border: none; font-weight: bold; transition: 0.3s; }
+        .btn:hover { background-color: #2980b9; }
+        .btn-outline { background-color: transparent; border: 2px solid var(--accent); color: var(--accent); }
+        .btn-outline:hover { background-color: var(--accent); color: white; }
+        input[type="file"] { display: none; }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+            gap: 15px;
+            margin-bottom: 30px;
+        }
+
+        .stat-card {
+            background: var(--card-bg);
+            padding: 15px;
+            border-radius: 10px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+            text-align: center;
+            border-bottom: 4px solid var(--accent);
+        }
+
+        .stat-value { font-size: 1.8em; font-weight: bold; color: var(--primary); }
+        .stat-label { color: #7f8c8d; font-size: 0.85em; }
+
+        .charts-container {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+
+        .chart-wrapper {
+            background: var(--card-bg);
+            padding: 20px;
+            border-radius: 12px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.05);
+            page-break-inside: avoid;
+            position: relative;
+        }
+
+        .full-width { grid-column: 1 / -1; }
+
+        h2 {
+            border-bottom: 2px solid #eee;
+            padding-bottom: 10px;
+            font-size: 1.1em;
+            color: var(--primary);
+        }
+
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 0.9em; }
+        th, td { text-align: right; padding: 10px; border-bottom: 1px solid #eee; }
+        th { background-color: #f8f9fa; color: var(--primary); }
+        
+        .legend-box {
+            background: #eef2f3;
+            padding: 20px;
+            border-radius: 8px;
+            margin-bottom: 25px;
+            border-right: 4px solid var(--accent);
+            font-size: 0.9em;
+            line-height: 1.6;
+        }
+        
+        .legend-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+        }
+
+        .static-summary { margin-top: 15px; padding: 10px; background: #f9f9f9; border-radius: 8px; font-size: 0.9em; }
+        .summary-item { display: flex; justify-content: space-between; padding: 4px 0; border-bottom: 1px dashed #ddd; }
+        .hidden { display: none; }
+
+        @media print {
+            body { background-color: white; }
+            .action-bar { display: none !important; }
+            .charts-container { display: block; }
+            .chart-wrapper { margin-bottom: 20px; border: 1px solid #ddd; box-shadow: none; }
+        }
+        @media (max-width: 768px) { 
+            .charts-container { grid-template-columns: 1fr; } 
+            .legend-grid { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <header>
+        <h1>ניתוח נתוני משרות מקבוצות וואטסאפ</h1>
+        <p id="sub-header">נא לטעון את קובץ ה-txt שהורדת מהוואטסאפ</p>
+    </header>
+
+    <div class="action-bar">
+        <label for="file-upload" class="btn btn-outline">
+            📂 טען קובץ משרות
+        </label>
+        <input id="file-upload" type="file" accept=".txt"/>
+        <button onclick="window.print()" class="btn hidden" id="printBtn">🖨️ שמור כ-PDF</button>
+    </div>
+
+    <div id="dashboard" class="hidden">
+        
+        <div class="stats-grid">
+            <div class="stat-card">
+                <div class="stat-value" id="total-jobs">0</div>
+                <div class="stat-label">משרות שאותרו</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-value" id="filtered-jobs" style="color: #95a5a6;">0</div>
+                <div class="stat-label">כפילויות שסוננו</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-value" id="avg-exp">--</div>
+                <div class="stat-label">ממוצע שנות ניסיון</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-value" id="biomed-count" style="color: var(--biomed-color);">0</div>
+                <div class="stat-label">הנדסה ביו-רפואית</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-value" id="advanced-degree-count" style="color: var(--advanced-color);">0</div>
+                <div class="stat-label">דורש תואר מתקדם (PhD/MSc)</div>
+            </div>
+        </div>
+
+        <div class="legend-box">
+            <h3>ℹ️ מקרא קטגוריות ותפקידים:</h3>
+            <div class="legend-grid">
+                <div>
+                    <strong>סיווג תפקידים:</strong>
+                    <ul>
+                        <li>🛠️ <strong>הנדסה ותפעול:</strong> מהנדסי תהליך, מכונות, חשמל, אנשי אחזקה, מנהלי ייצור, שרשרת אספקה.</li>
+                        <li>🧪 <strong>מו"פ ומעבדה:</strong> מחקר ופיתוח, כימאים, ביולוגים, פורמולטורים, לבורנטים ואנשי מעבדה.</li>
+                        <li>📋 <strong>QA & רגולציה:</strong> אבטחת איכות, בקרת איכות, ולידציות, רגולציה (RA), GMP/GLP.</li>
+                        <li>🏥 <strong>קליניקה ומדיקל:</strong> CRA, אחיות, ניסויים קליניים, עבודה מול בתי חולים.</li>
+                        <li>🎓 <strong>סטודנטים/התחלתי:</strong> משרות ג'וניור, משרות סטודנט וללא ניסיון.</li>
+                    </ul>
+                </div>
+                <div>
+                    <strong>נתונים נוספים:</strong>
+                    <ul>
+                        <li>🧬 <strong>הנדסה ביו-רפואית:</strong> פילוח מיוחד למשרות ביו-רפואה, מכשור רפואי והנדסה רפואית.</li>
+                        <li>🎓 <strong>תואר מתקדם:</strong> משרות המציינות דרישה לתואר שני (MSc) או דוקטורט (PhD).</li>
+                        <li>📅 <strong>חישוב ניסיון:</strong> המערכת מזהה טווחי שנים (למשל "2-4 שנים") ולוקחת את המינימום (2). ביטויים כמו "ללא ניסיון" או "Junior" נספרים כ-0.</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+
+        <div class="charts-container">
+            <div class="chart-wrapper">
+                <h2>התפלגות לפי תפקיד</h2>
+                <canvas id="roleChart"></canvas>
+                <div id="roleSummary" class="static-summary"></div>
+            </div>
+            <div class="chart-wrapper">
+                <h2>מגמת פרסום (חודשי)</h2>
+                <canvas id="timelineChart"></canvas>
+            </div>
+        </div>
+
+        <div class="charts-container">
+            <div class="chart-wrapper">
+                <h2>איזורי עבודה</h2>
+                <canvas id="locationChart"></canvas>
+            </div>
+            <div class="chart-wrapper">
+                <h2>תחומי השכלה מבוקשים</h2>
+                <p style="font-size:0.8em; color:gray;">*שימו לב לעמודה הורודה המייצגת הנדסה ביו-רפואית</p>
+                <canvas id="degreeFieldChart"></canvas>
+            </div>
+        </div>
+
+        <div class="charts-container">
+            <div class="chart-wrapper">
+                <h2>רמת השכלה נדרשת</h2>
+                <canvas id="degreeLevelChart"></canvas>
+            </div>
+            <div class="chart-wrapper">
+                <h2>דרישות ניסיון (בשנים)</h2>
+                <canvas id="experienceChart"></canvas>
+            </div>
+        </div>
+
+        <div class="chart-wrapper full-width">
+            <h2>קישורים למשרות חיצוניות (10 האחרונים)</h2>
+            <div style="overflow-x: auto;">
+                <table id="linksTable">
+                    <thead>
+                        <tr>
+                            <th width="15%">תאריך</th>
+                            <th width="65%">טקסט מקדים</th>
+                            <th width="20%">קישור</th>
+                        </tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    // --- CONFIGURATION ---
+
+    const CATEGORIES = {
+        'QA & רגולציה': ['qa', 'quality', 'compliance', 'regulatory', 'איכות', 'רגולציה', 'gmp', 'glp', 'validations', 'וולידציה', 'qms'],
+        'מו"פ ומעבדה': ['r&d', 'research', 'lab', 'chemist', 'biology', 'מו"פ', 'מחקר', 'פיתוח', 'מעבדה', 'כימאי', 'ביולוג', 'laborant', 'formulation', 'scientist'],
+        'הנדסה ותפעול': ['engineer', 'engineering', 'process', 'maintenance', 'technician', 'הנדסה', 'מהנדס', 'תהליך', 'אחזקה', 'תפעול', 'טכנאי', 'production', 'ייצור', 'supply chain', 'שרשרת אספקה'],
+        'קליניקה ומדיקל': ['clinical', 'medical', 'cra', 'nurse', 'קליני', 'מדיקל', 'רפואי', 'אחות', 'ניסויים', 'physician', 'רוקח', 'pharmacist'],
+        'ניהול ופרויקטים': ['manager', 'head of', 'director', 'vp', 'project', 'ניהול', 'מנהל', 'ראש צוות', 'פרויקטים', 'בכיר', 'ceo', 'cto'],
+        'סטודנטים/התחלתי': ['student', 'junior', 'entry level', 'סטודנט', 'מתחיל', 'ללא ניסיון']
+    };
+
+    const LOCATIONS = {
+        'צפון': ['חיפה', 'צפון', 'קריות', 'יקנעם', 'כרמיאל', 'עכו', 'נהריה', 'haifa', 'north', 'yokneam'],
+        'קיסריה' : ['קיסריה', 'caesarea'],
+        'מרכז': ['תל אביב', 'מרכז', 'רחובות', 'פתח תקווה', 'נס ציונה', 'הרצליה', 'נתניה', 'ראש העין', 'tel aviv', 'center', 'rehovot', 'herzliya', 'petah tikva', 'sharon', 'שרון', 'shoham'],
+        'דרום ושפלה': ['דרום', 'באר שבע', 'אשדוד', 'אשקלון', 'קריית גת', 'יבנה', 'שדרות', 'south', 'beer sheva', 'kiryat gat'],
+        'ירושלים': ['ירושלים', 'jerusalem', 'הר חוצבים', 'בית שמש'],
+        'היברידי': ['hybrid', 'remote', 'היברידי', 'מהבית']
+    };
+
+    const EDUCATION_LEVEL = {
+        'דוקטורט/פוסט (PhD)': ['phd', 'ph.d', 'דוקטורט', 'דוקטור', 'post doc', 'פוסט דוק'],
+        'תואר שני (MSc/MBA)': ['msc', 'm.sc', 'master', 'תואר שני', 'מוסמך', 'mba', 'ma', 'm.a'],
+        'תואר ראשון (BSc/BA)': ['bsc', 'b.sc', 'ba', 'bachelor', 'תואר ראשון', 'בוגר', 'מהנדס'],
+        'הנדסאי/טכנאי': ['handassai', 'practical engineer', 'technician', 'הנדסאי', 'טכנאי']
+    };
+
+    const EDUCATION_FIELD = {
+        'הנדסה ביו-רפואית': ['biomedical', 'bio-medical', 'medical engineer', 'biomed', 'רפואית','ביו-רפואית', 'ביורפואית','הנדסה ביו-רפואית', 'הנדסה ביו רפואית', 'הנדסה רפואית', 'ביו רפואית', 'ביו-רפואה'],
+        'הנדסה/מכונות/חשמל': ['mechanical', 'electrical', 'industrial', 'מכונות', 'חשמל', 'תעשייה וניהול'],
+        'כימיה/חומרים': ['chemistry', 'chemical', 'materials', 'כימיה', 'חומרים', 'הנדסה כימית'],
+        'ביולוגיה/ביוטק': ['biology', 'biotech', 'life science', 'ביולוגיה', 'ביוטכנולוגיה', 'מדעי החיים'],
+        'מדעי המחשב/נתונים': ['computer science', 'data engineering', 'software engineering', 'מדעי המחשב', 'הנדסה תוכנה'],
+        'פארמה/רפואה': ['pharmacy', 'medicine', 'רוקחות', 'רפואה', 'md']
+    };
+
+    // --- MAIN LOGIC ---
+
+    document.getElementById('file-upload').addEventListener('change', function(e) {
+        const file = e.target.files[0];
+        if (!file) return;
+        document.getElementById('sub-header').innerText = "קובץ בשימוש: " + file.name;
+        
+        const reader = new FileReader();
+        reader.onload = function(e) { processData(e.target.result); };
+        reader.readAsText(file);
+    });
+
+    function processData(text) {
+        const lines = text.split('\n');
+        
+        let uniqueJobsCount = 0;
+        let duplicateCount = 0;
+        let datesMap = {}; 
+        let rolesMap = {};
+        let locationMap = {};
+        let eduLevelMap = {};
+        let eduFieldMap = {};
+        let expMap = {'ללא ניסיון/סטודנט': 0, '1-2 שנים': 0, '3-5 שנים': 0, '5+ שנים': 0, 'לא צוין': 0};
+        let linksList = [];
+        let seenFingerprints = new Set();
+        let lastSeenDate = "לא ידוע";
+        let expTotalYears = 0;
+        let expCount = 0;
+        let advancedDegreeCount = 0;
+
+        const dateRegex = /^(\d{1,2})\.(\d{1,2})\.(\d{4})/;
+        const urlRegex = /(https?:\/\/[^\s]+)/g;
+
+        lines.forEach((line, lineNum) => {
+            line = line.replace(/[\u200e\u200f]/g, "").trim();
+            if (!line || line.includes('ההודעות והשיחות מוצפנות')) return;
+
+            const dateMatch = line.match(dateRegex);
+            if (dateMatch) lastSeenDate = `${dateMatch[1]}.${dateMatch[2]}.${dateMatch[3]}`;
+
+            const lowerLine = line.toLowerCase();
+            const isJob = lowerLine.includes('דרוש') || lowerLine.includes('מגייסים') || 
+                          lowerLine.includes('hiring') || lowerLine.includes('looking for') || 
+                          lowerLine.includes('wanted') || (lowerLine.includes('position') && lowerLine.includes('open'));
+
+            if (isJob) {
+                // Deduplication
+                const fingerprint = lowerLine.replace(/\s+/g, '');
+                if (seenFingerprints.has(fingerprint)) {
+                    duplicateCount++;
+                    return; 
+                }
+                seenFingerprints.add(fingerprint);
+
+                uniqueJobsCount++;
+
+                // Date
+                const [d, m, y] = lastSeenDate.split('.');
+                if (d && m && y) {
+                    const monthKey = `${y}-${m.padStart(2,'0')}`;
+                    datesMap[monthKey] = (datesMap[monthKey] || 0) + 1;
+                }
+
+                // Roles
+                let categorized = false;
+                for (const [cat, kws] of Object.entries(CATEGORIES)) {
+                    if (kws.some(kw => lowerLine.includes(kw))) {
+                        rolesMap[cat] = (rolesMap[cat] || 0) + 1;
+                        categorized = true;
+                    }
+                }
+                if (!categorized) rolesMap['אחר/כללי'] = (rolesMap['אחר/כללי'] || 0) + 1;
+
+                // Location
+                for (const [loc, kws] of Object.entries(LOCATIONS)) {
+                    if (kws.some(kw => lowerLine.includes(kw))) locationMap[loc] = (locationMap[loc] || 0) + 1;
+                }
+
+                // Education Level & Advanced
+                let levelFound = false;
+                let isAdvancedForThisJob = false;
+                for (const [level, kws] of Object.entries(EDUCATION_LEVEL)) {
+                    if (kws.some(kw => lowerLine.includes(kw))) {
+                        eduLevelMap[level] = (eduLevelMap[level] || 0) + 1;
+                        levelFound = true;
+                        if (level.includes('PhD') || level.includes('MSc') || level.includes('תואר שני')) {
+                            isAdvancedForThisJob = true;
+                        }
+                        break; 
+                    }
+                }
+                if (isAdvancedForThisJob) advancedDegreeCount++;
+                if (!levelFound) eduLevelMap['לא צוין'] = (eduLevelMap['לא צוין'] || 0) + 1;
+
+                // Education Field
+                for (const [field, kws] of Object.entries(EDUCATION_FIELD)) {
+                    if (kws.some(kw => lowerLine.includes(kw))) {
+                        eduFieldMap[field] = (eduFieldMap[field] || 0) + 1;
+                        break; 
+                    }
+                }
+
+                // --- ROBUST EXPERIENCE LOGIC ---
+                const extractedYears = extractExperienceYears(lowerLine);
+                console.log(`Line ${lineNum}: "${line.substring(0, 60)}..." -> Years: ${extractedYears}`);
+                
+                if (extractedYears !== null) {
+                    expTotalYears += extractedYears;
+                    expCount++;
+                    
+                    if (extractedYears === 0) expMap['ללא ניסיון/סטודנט']++;
+                    else if (extractedYears <= 2) expMap['1-2 שנים']++;
+                    else if (extractedYears <= 5) expMap['3-5 שנים']++;
+                    else expMap['5+ שנים']++;
+                } else {
+                    expMap['לא צוין']++;
+                }
+            }
+
+            // Links
+            const links = line.match(urlRegex);
+            if (links) {
+                links.forEach(link => {
+                    if (!link.includes('whatsapp.com') && !link.includes('zoom')) {
+                        linksList.push({
+                            date: lastSeenDate,
+                            text: line.substring(0, 50).replace(urlRegex, '') + "...",
+                            url: link
+                        });
+                    }
+                });
+            }
+        });
+
+        const avgExp = expCount > 0 ? (expTotalYears / expCount).toFixed(1) : 0;
+        const biomedCount = eduFieldMap['הנדסה ביו-רפואית'] || 0;
+        
+        updateDashboard(uniqueJobsCount, duplicateCount, avgExp, biomedCount, advancedDegreeCount, datesMap, rolesMap, locationMap, eduLevelMap, eduFieldMap, expMap, linksList);
+    }
+
+    // --- REFINED EXPERIENCE FUNCTION (HEBREW-FRIENDLY) ---
+    function extractExperienceYears(text) {
+        if (!text || typeof text !== 'string') return null;
+
+        // Normalize and lower-case
+        let t = text.normalize('NFKC').replace(/[\u200e\u200f\u00A0]/g, ' ').toLowerCase();
+
+        // Convert Arabic-Indic digits to ASCII (0660-0669), Eastern Arabic-Indic (06F0-06F9)
+        t = t.replace(/[\u0660-\u0669]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0x0660 + 48));
+        t = t.replace(/[\u06F0-\u06F9]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0x06F0 + 48));
+
+        // Normalize dash-like characters to '-' and treat '|' as separator
+        t = t.replace(/[\u2010\u2011\u2012\u2013\u2014\u2015\u2212–—−]/g, '-');
+        t = t.replace(/\|/g, ' ');
+        t = t.replace(/\s+/g, ' ').trim();
+
+        // Quick checks for explicit zero / junior
+        if (t.includes('ללא ניסיון') || t.includes('ללא נסיון') || t.includes('no experience') ||
+            t.includes('student') || t.includes('סטודנט') || t.includes('junior') || t.includes('entry level') ||
+            t.includes('הכשרה על חשבון') || t.includes('ללא דרישת ניסיון')) {
+            return 0;
+        }
+
+        // 'שנתיים' -> 2, 'שנה' near "ניסיון" -> 1
+        if (t.includes('שנתיים')) return 2;
+        if (t.includes('שנה') && (t.includes('ניסיון') || t.includes('נסיון'))) return 1;
+
+        // Helper: clamp and validate number
+        function validYear(n) {
+            if (!Number.isFinite(n)) return false;
+            if (n <= 0 || n > 50) return false;
+            return true;
+        }
+
+        // 1) 'לפחות X' or 'לפחות X-Y' or 'at least X'
+        const atleast = t.match(/(?:לפחות|at least)\s*(\d{1,2})(?:\s*-\s*(\d{1,2}))?/);
+        if (atleast) {
+            const a = parseInt(atleast[1], 10);
+            const b = atleast[2] ? parseInt(atleast[2], 10) : null;
+            if (validYear(a)) return b && validYear(b) ? Math.min(a, b) : a;
+        }
+
+        // 2) explicit plus: '3+' -> 3
+        const plus = t.match(/(\d{1,2})\s*\+/);
+        if (plus) {
+            const v = parseInt(plus[1], 10);
+            if (validYear(v)) return v;
+        }
+
+        // 3) numeric range anywhere: '2-4' or '2 - 4' -> min
+        const rangeAny = t.match(/(\d{1,2})\s*-\s*(\d{1,2})/);
+        if (rangeAny) {
+            const a = parseInt(rangeAny[1], 10);
+            const b = parseInt(rangeAny[2], 10);
+            if (validYear(a) && validYear(b)) return Math.min(a, b);
+        }
+
+        // 4) If 'ניסיון' present, look +/-40 chars for numbers and ranges
+        const expKwPos = (() => {
+            const kws = ['ניסיון', 'נסיון', 'experience'];
+            let pos = -1;
+            for (const k of kws) {
+                const i = t.indexOf(k);
+                if (i !== -1 && (pos === -1 || i < pos)) pos = i;
+            }
+            return pos;
+        })();
+
+        if (expKwPos !== -1) {
+            const start = Math.max(0, expKwPos - 40);
+            const end = Math.min(t.length, expKwPos + 40);
+            const ctx = t.substring(start, end);
+
+            // range in context
+            const r = ctx.match(/(\d{1,2})\s*-\s*(\d{1,2})/);
+            if (r) {
+                const a = parseInt(r[1], 10);
+                const b = parseInt(r[2], 10);
+                if (validYear(a) && validYear(b)) return Math.min(a, b);
+            }
+
+            // plus in context
+            const p = ctx.match(/(\d{1,2})\s*\+/);
+            if (p) {
+                const v = parseInt(p[1], 10);
+                if (validYear(v)) return v;
+            }
+
+            // any number in context
+            const nums = ctx.match(/\d+/g);
+            if (nums && nums.length) {
+                const cand = nums.map(n => parseInt(n,10)).filter(validYear);
+                if (cand.length) return Math.min(...cand);
+            }
+        }
+
+        // 5) fallback: any standalone number in the line (take min)
+        const all = t.match(/\d+/g);
+        if (all && all.length) {
+            const cand = all.map(n => parseInt(n,10)).filter(validYear);
+            if (cand.length) return Math.min(...cand);
+        }
+
+        return null;
+    }
+    
+    function updateDashboard(total, duplicates, avgExp, biomedCount, advancedCount, dates, roles, locations, eduLevel, eduField, exp, links) {
+        document.getElementById('dashboard').classList.remove('hidden');
+        document.getElementById('printBtn').classList.remove('hidden');
+        
+        document.getElementById('total-jobs').innerText = total;
+        document.getElementById('filtered-jobs').innerText = duplicates;
+        document.getElementById('avg-exp').innerText = avgExp;
+        document.getElementById('biomed-count').innerText = biomedCount;
+        document.getElementById('advanced-degree-count').innerText = advancedCount;
+
+        // Links Table
+        const tbody = document.querySelector('#linksTable tbody');
+        tbody.innerHTML = '';
+        links.reverse().slice(0, 10).forEach(l => {
+            const tr = document.createElement('tr');
+            tr.innerHTML = `<td>${l.date}</td><td>${l.text}</td><td><a href="${l.url}" target="_blank">לינק</a></td>`;
+            tbody.appendChild(tr);
+        });
+
+        renderCharts(dates, roles, locations, eduLevel, eduField, exp);
+        generateStaticSummary(roles, total);
+    }
+
+    function generateStaticSummary(roles, total) {
+        const container = document.getElementById('roleSummary');
+        container.innerHTML = "<strong>התפלגות תפקידים (מובילים):</strong><br>";
+        const sorted = Object.entries(roles).sort((a,b) => b[1] - a[1]);
+        sorted.slice(0, 4).forEach(([role, count]) => {
+            const percent = ((count / total) * 100).toFixed(1);
+            const div = document.createElement('div');
+            div.className = 'summary-item';
+            div.innerHTML = `<span>${role}</span> <span><strong>${count}</strong> (${percent}%)</span>`;
+            container.appendChild(div);
+        });
+    }
+
+    function renderCharts(dates, roles, locations, eduLevel, eduField, exp) {
+        const charts = ['timelineChart', 'roleChart', 'locationChart', 'degreeFieldChart', 'degreeLevelChart', 'experienceChart'];
+        charts.forEach(id => Chart.getChart(id)?.destroy());
+
+        // 1. Timeline
+        new Chart(document.getElementById('timelineChart'), {
+            type: 'line',
+            data: {
+                labels: Object.keys(dates).sort(),
+                datasets: [{
+                    label: 'מספר משרות',
+                    data: Object.keys(dates).sort().map(d => dates[d]),
+                    borderColor: '#3498db',
+                    backgroundColor: 'rgba(52, 152, 219, 0.1)',
+                    fill: true,
+                    tension: 0.3
+                }]
+            },
+            options: { plugins: { legend: { display: false } } }
+        });
+
+        // 2. Roles
+        new Chart(document.getElementById('roleChart'), {
+            type: 'doughnut',
+            data: {
+                labels: Object.keys(roles),
+                datasets: [{
+                    data: Object.values(roles),
+                    backgroundColor: ['#2ecc71', '#3498db', '#9b59b6', '#f1c40f', '#e74c3c', '#95a5a6']
+                }]
+            },
+            options: { plugins: { legend: { position: 'right' } } }
+        });
+
+        // 3. Locations
+        const sortedLocs = Object.entries(locations).sort((a,b) => b[1] - a[1]);
+        new Chart(document.getElementById('locationChart'), {
+            type: 'bar',
+            data: {
+                labels: sortedLocs.map(x => x[0]),
+                datasets: [{ label: 'משרות', data: sortedLocs.map(x => x[1]), backgroundColor: '#1abc9c' }]
+            },
+            options: { indexAxis: 'y', plugins: { legend: { display: false } } }
+        });
+
+        // 4. Education Field (With Highlighted Biomed)
+        const sortedFields = Object.entries(eduField).sort((a,b) => b[1] - a[1]);
+        const fieldColors = sortedFields.map(x => x[0] === 'הנדסה ביו-רפואית' ? '#e91e63' : '#95a5a6');
+        
+        new Chart(document.getElementById('degreeFieldChart'), {
+            type: 'bar',
+            data: {
+                labels: sortedFields.map(x => x[0]),
+                datasets: [{ 
+                    label: 'משרות', 
+                    data: sortedFields.map(x => x[1]), 
+                    backgroundColor: fieldColors 
+                }]
+            },
+            options: { plugins: { legend: { display: false } } }
+        });
+
+        // 5. Education Level
+        new Chart(document.getElementById('degreeLevelChart'), {
+            type: 'pie',
+            data: {
+                labels: Object.keys(eduLevel),
+                datasets: [{ data: Object.values(eduLevel), backgroundColor: ['#FF6384', '#36A2EB', '#FFCE56', '#4bc0c0', '#e0e0e0'] }]
+            },
+            options: { plugins: { legend: { position: 'right' } } }
+        });
+
+        // 6. Experience
+        new Chart(document.getElementById('experienceChart'), {
+            type: 'bar',
+            data: {
+                labels: Object.keys(exp),
+                datasets: [{ label: 'משרות', data: Object.values(exp), backgroundColor: '#ff9f40' }]
+            },
+            options: { plugins: { legend: { display: false } } }
+        });
+    }
+</script>
+
+</body>
+</html>
