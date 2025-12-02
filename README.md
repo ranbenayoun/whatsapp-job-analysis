@@ -14,17 +14,40 @@ The goal of this project is to aggregate scattered job postings from various Wha
 
 ## Project Structure
 
-*   `index.html`: The main dashboard file (formerly `analysis.html`). Open this file in your browser to view the analysis.
-*   `*.txt`: Raw WhatsApp chat export files containing the job postings.
-*   `IMG-*.jpg`: Images/Screenshots associated with the chat logs.
-*   `*.pdf`: Reports and summaries (e.g., "ניתוח נתוני משרות מקבוצות וואטסאפ.pdf").
+*   `index.html`: The main dashboard file (formerly `analysis.html`).
+*   `medical_devices_chat.txt`: Raw WhatsApp chat export file used as the primary data source.
+*   `assets/`: Contains images and other static resources.
+*   `*.pdf`: Original analysis reports.
 
 ## How to View
 
-The analysis is hosted on GitHub Pages. You can view it here:
-[Link to your GitHub Pages website] (e.g., https://your-username.github.io/repo-name/)
+The analysis is hosted on GitHub Pages. You can view the live dashboard here:
+**[https://ranbenayoun.github.io/whatsapp-job-analysis/](https://ranbenayoun.github.io/whatsapp-job-analysis/)**
 
-To run locally, simply open `index.html` in any modern web browser.
+The dashboard automatically loads the latest data from the "Medical Devices" chat log.
+
+## Analysis Highlights (from PDF)
+
+Here are some key insights from the initial analysis report:
+
+### Page 1: Overview
+![Page 1](assets/analysis_page-1.png)
+
+### Page 2: Key Metrics
+![Page 2](assets/analysis_page-2.png)
+
+### Page 3: Job Categories
+![Page 3](assets/analysis_page-3.png)
+
+### Page 4: Experience Levels
+![Page 4](assets/analysis_page-4.png)
+
+### Page 5: Geographic Distribution
+![Page 5](assets/analysis_page-5.png)
+
+### Page 6: Additional Stats
+![Page 6](assets/analysis_page-6.png)
+
 
 ## Technologies
 
@@ -44,4 +67,4 @@ To run locally, simply open `index.html` in any modern web browser.
 *   **ויזואליזציה:** גרפים וסטטיסטיקות על סוגי משרות ותדירות פרסום.
 
 ### איך להשתמש
-פתחו את הקובץ `index.html` בדפדפן שלכם כדי לראות את הניתוח.
+לחצו על הקישור למעלה כדי לצפות בדאשבורד החי. המערכת טוענת אוטומטית את קובץ הנתונים העדכני.

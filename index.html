@@ -272,6 +272,24 @@
 
     // --- MAIN LOGIC ---
 
+    // Auto-load default chat file
+    window.addEventListener('DOMContentLoaded', () => {
+        const fileName = 'medical_devices_chat.txt';
+        fetch(fileName)
+            .then(response => {
+                if (!response.ok) throw new Error("Network response was not ok");
+                return response.text();
+            })
+            .then(text => {
+                document.getElementById('sub-header').innerText = "מציג נתונים מקובץ: " + fileName;
+                processData(text);
+            })
+            .catch(error => {
+                console.log("Auto-load failed (expected if running locally without server):", error);
+                document.getElementById('sub-header').innerText = "נא לטעון את קובץ ה-txt שהורדת מהוואטסאפ";
+            });
+    });
+
     document.getElementById('file-upload').addEventListener('change', function(e) {
         const file = e.target.files[0];
         if (!file) return;
